@@ -1,0 +1,340 @@
+# Code Explained — 20 Lines at a Time
+
+This file walks through every code file in the project, **20 lines at a time**.
+Each `##` section is one file. Each `###` section covers one block of lines (1–20, 21–40, …),
+so you can open the file next to this one and read along.
+
+When a file changes, its section here is updated so the line numbers stay correct.
+
+**Files so far:**
+1. [Main.java](#mainjava) — 15 lines
+2. [Robot.java](#robotjava) — 72 lines
+3. [RobotContainer.java](#robotcontainerjava) — 20 lines
+4. [Constants.java](#constantsjava) — 149 lines
+5. [ModuleIO.java](#moduleiojava) — 59 lines
+6. [ModuleIOSim.java](#moduleiosimjava) — 132 lines
+
+---
+
+## Main.java
+`src/main/java/frc/robot/Main.java`
+
+### Lines 1–15
+- **1–3:** License header that comes with every WPILib project.
+- **5:** `package frc.robot;` — the folder/namespace this file belongs to.
+- **7:** Imports `RobotBase`, the WPILib class that knows how to start a robot program.
+- **9–10:** `Main` is `final` (nobody can extend it) and has a private constructor (nobody can create one).
+  It exists only to hold `main`.
+- **12–14:** `main` is where Java starts running. `RobotBase.startRobot(Robot::new)` tells WPILib:
+  "create a `Robot` object and run it." From here on, WPILib calls the methods in `Robot.java`.
+- **You should never need to change this file.**
+
+---
+
+## Robot.java
+`src/main/java/frc/robot/Robot.java`
+
+### Lines 1–20
+- **1–9:** License, package, and imports: `TimedRobot` (calls our code every 20 ms), `Command`, and
+  `CommandScheduler` (the engine that runs commands).
+- **11:** `Robot extends TimedRobot` — our robot runs in a loop, 50 times per second.
+- **12:** `m_autonomousCommand` will hold whatever auto routine was chosen.
+- **14:** `m_robotContainer` holds all subsystems, controllers and button bindings.
+- **16–18:** The constructor runs once at startup and builds the `RobotContainer`, which in turn
+  builds everything else.
+- **20:** `@Override` marks the start of the next method (continues below).
+
+### Lines 21–40
+- **21–23:** `robotPeriodic()` runs every 20 ms in **every** mode (disabled, auto, teleop, test).
+  `CommandScheduler.getInstance().run()` is the heart of command-based code: it runs each subsystem's
+  `periodic()`, checks button triggers, and runs active commands. Without this line nothing works.
+- **25–32:** `disabledInit/Periodic/Exit` — hooks for when the robot is disabled. Empty for now.
+- **34–40:** `autonomousInit()` runs once when auto starts. It asks the `RobotContainer` which auto
+  command to run and, if there is one, schedules it.
+
+### Lines 41–60
+- **41:** Closes `autonomousInit()`.
+- **43–47:** `autonomousPeriodic/Exit` — empty; the scheduler already runs the auto command.
+- **49–54:** `teleopInit()` runs once when the driver period starts. It cancels the auto command so it
+  doesn't keep driving the robot when the driver takes over.
+- **56–60:** `teleopPeriodic/Exit` — empty; driving is done by the drive subsystem's default command.
+
+### Lines 61–72
+- **62–65:** `testInit()` cancels every running command so Test mode starts from a clean state.
+- **67–71:** `testPeriodic/Exit` — empty.
+- **72:** End of the class.
+
+---
+
+## RobotContainer.java
+`src/main/java/frc/robot/RobotContainer.java`
+
+### Lines 1–20
+- **1–8:** License, package, imports (`Command`, `Commands` — a helper for building simple commands).
+- **10–13:** The constructor. Later it will create the drive subsystem (real or simulated), the Xbox
+  controller, and the auto chooser. Right now it only calls `configureBindings()`.
+- **15:** `configureBindings()` is where buttons get connected to commands (e.g. X → lock wheels).
+  Empty for now.
+- **17–19:** `getAutonomousCommand()` is called by `Robot.autonomousInit()`. For now it returns a command
+  that only prints "No autonomous command configured". Later it will return the PathPlanner auto.
+
+---
+
+## Constants.java
+`src/main/java/frc/robot/Constants.java`
+
+Every number the robot uses lives in this file. Rules used here:
+- The **unit is in the name** (`...Meters`, `...MetersPerSec`, `...Amps`) so you never guess.
+- Module order is always **FL, FR, BL, BR** (front-left, front-right, back-left, back-right).
+- Coordinates: **+X = forward, +Y = left**, counter-clockwise rotation is positive.
+- `TODO` marks values that are placeholders until we measure/wire the real robot.
+
+### Lines 1–20
+- **1–5:** License and package.
+- **7–9:** Imports from WPILib math:
+  - `Translation2d` — an (x, y) point in meters; used for where each module sits on the robot.
+  - `DCMotor` — a mathematical model of a motor (free speed, stall torque…), used by the simulator
+    and to calculate top speed.
+  - `Units` — conversion helpers such as inches → meters.
+- **11–14:** Javadoc comment describing the rules of this file.
+- **15–16:** `Constants` is `final` with a private constructor: it's only a container, never an object.
+- **18–20:** Start of `ModuleConstants` — values that describe **one** swerve module. Each inner class
+  also has a private constructor for the same reason.
+
+### Lines 21–40
+- **22–24:** `kDriveGearRatio = 5.36` — the motor turns 5.36 times for each wheel turn
+  (SDS MK4n, L3+ gearing). Marked TODO to double-check on the SDS website.
+- **25–26:** `kSteerGearRatio = 18.75` — the steer motor turns 18.75 times for one full rotation of
+  the module. This is specific to the MK4n.
+- **27–28:** `kWheelRadiusMeters` — a 4 inch wheel has a 2 inch radius; `Units.inchesToMeters` converts
+  it. Real tread wears down, so later we measure it with the wheel-radius characterization.
+- **30–34:** Motor models. `getKrakenX60Foc(1)` = one Kraken X60 using FOC (the drive motor).
+  `getKrakenX44(1)` = one Kraken X44 (the steer motor). The simulator uses these to know how fast and
+  how strong each motor is.
+- **36–40:** Current limits in amps. Drive is limited to 80 A (later lowered to the "slip current" so the
+  wheels don't spin on carpet); steer to 40 A. Limits protect motors, breakers and the battery.
+
+### Lines 41–60
+- **42–46:** Simulation inertias in kg·m² — how "heavy" each mechanism feels to the simulated motor.
+  Bigger number = slower to speed up.
+- **47–51:** Simulation gains (only used in the simulator):
+  - `kSimDriveKp` — extra volts added per unit of speed error.
+  - `kSimDriveKs` — volts needed just to overcome friction (0 in sim).
+  - `kSimDriveKvVoltSecPerRad` — volts needed per wheel radian/second of speed (feedforward).
+    It is **calculated** from the motor model: gear ratio ÷ the motor's Kv (rad/s per volt). So at top
+    wheel speed it asks for exactly ~12 V, and it updates by itself if we change gearing.
+  - `kSimSteerKp` / `kSimSteerKd` — how hard the steer motor pushes toward the target angle.
+  The comment after each gain states its units, because mixing radians and rotations is a classic bug.
+- **53–58:** Starting gains for the real robot (loaded into the TalonFX "Slot0"). These use **Phoenix 6
+  units: rotations and rotations/second**. They are starting guesses; tuning comes in bring-up.
+- **60:** Section header for per-module hardware config.
+
+### Lines 61–80
+- **61–71:** Javadoc that explains every field of the record below.
+- **72–79:** `record ModuleConfig(...)` — a small, read-only data holder for one module:
+  its name, the CAN IDs of its drive motor, steer motor and CANcoder, the CANcoder offset
+  (in rotations), and whether the drive/steer motors are inverted.
+  A `record` automatically creates the constructor and getters (`config.driveId()`, etc.).
+
+### Lines 81–100
+- **81–87:** The four module configs, one per corner, with **placeholder** CAN IDs
+  (FL = 1,2,3 · FR = 4,5,6 · BL = 7,8,9 · BR = 10,11,12), offset 0 and no inversion.
+  These get real values once the robot is wired and calibrated in Phoenix Tuner X.
+- **89–92:** `kAllModules` — the four configs in an array, **always FL, FR, BL, BR**. Code that
+  creates the modules loops over this array, so the order must match the kinematics below.
+- **93:** End of `ModuleConstants`.
+- **95–97:** Start of `DriveConstants` — values for the **whole** drivetrain.
+- **99–100:** Geometry section header and the comment for track width.
+
+### Lines 101–120
+- **101–103:** `kTrackWidthMeters` (left↔right) and `kWheelBaseMeters` (front↔back), measured from
+  wheel center to wheel center. 0.57 m is a placeholder until we measure the robot.
+- **105–111:** `kModuleTranslations` — where each module is relative to the center of the robot.
+  Half the wheelbase forward/back (X) and half the track width left/right (Y):
+  FL = (+, +), FR = (+, −), BL = (−, +), BR = (−, −). Kinematics uses this to turn
+  "drive forward and spin" into four wheel speeds and angles.
+- **113–115:** `kDriveBaseRadiusMeters` — straight-line distance from the robot center to a wheel,
+  using `Math.hypot` (Pythagoras). Needed to convert wheel speed into turning speed.
+- **117–120:** Start of the top-speed calculation (continues below).
+
+### Lines 121–140
+- **118–122 (the formula started on line 117):** `kMaxLinearSpeedMetersPerSec = motor free speed (rad/s) ÷ gear ratio × wheel radius`.
+  - Motor free speed ÷ gear ratio = how fast the wheel spins (rad/s).
+  - × wheel radius = how fast the wheel's surface moves (m/s).
+  - With the current constants this is about **5.76 m/s**. It is calculated, not typed in, so if we
+    change gearing or wheel size it updates by itself.
+- **123–125:** `kMaxAngularSpeedRadPerSec` — fastest spin in place = top wheel speed ÷ drive-base radius.
+- **127–129:** `kCanivoreName` — must match exactly the name given to the CANivore in Phoenix Tuner X,
+  otherwise no device will be found.
+- **130–131:** `kPigeonId` — CAN ID of the Pigeon 2.0 gyro (placeholder).
+- **132–133:** `kOdometryFrequencyHz = 250` — how many times per second we read wheel positions and
+  the gyro to track the robot's position. 250 Hz is possible because the CANivore uses fast CAN FD.
+- **134:** End of `DriveConstants`.
+- **136–140:** Start of `OIConstants` (Operator Interface): `kDriverControllerPort = 0` is the USB
+  slot of the driver's controller in the Driver Station.
+
+### Lines 141–149
+- **141–142:** `kDeadband = 0.1` — joystick values smaller than 10% are treated as zero, so a stick
+  that doesn't center perfectly won't make the robot creep.
+- **145–148:** `AutoConstants` — empty for now. In the PathPlanner phase it will hold robot mass,
+  moment of inertia, wheel friction (COF 1.2) and the path-following PID gains.
+- **149:** End of the `Constants` class.
+
+---
+
+## ModuleIO.java
+`src/main/java/frc/robot/subsystems/drive/ModuleIO.java`
+
+This file is an **interface**: a list of things a swerve module's hardware must be able to do,
+without saying *how*. Two classes will implement it later:
+- `ModuleIOSim` — fake motors inside the simulator.
+- `ModuleIOTalonFX` — the real Kraken motors and CANcoder.
+
+The rest of the code (`Module`, `Drive`, commands) only talks to `ModuleIO`, so it doesn't know or care
+whether it's running on the real robot or in the simulator. That's how one codebase drives both.
+
+### Lines 1–20
+- **1–5:** License header and package. This file lives in `frc.robot.subsystems.drive`, the folder for
+  everything that belongs to the drivetrain.
+- **7:** Imports `Rotation2d`, WPILib's type for an angle. It stores the angle safely (no confusion
+  between degrees and radians — you ask for `.getDegrees()` or `.getRadians()`).
+- **9–16:** Javadoc explaining the idea of the interface and the **units rule**: the drive values are
+  about the **wheel** (after the 5.36:1 gearing) and the steer values are about the **module** (after the
+  18.75:1 gearing). The implementing classes do the motor → wheel conversion, so nobody else has to.
+- **17:** `public interface ModuleIO` — the start of the interface.
+- **19–20:** `ModuleIOInputs` — a class that holds **every sensor reading of one module**. Once per loop
+  (every 20 ms) the hardware fills it in, and everyone else just reads it. Reading the hardware in one
+  place keeps all values from the same moment and makes logging easy.
+
+### Lines 21–40
+- **21–26: Drive motor readings**
+  - `driveConnected` — is the drive motor answering on the CAN bus?
+  - `drivePositionRad` — how far the wheel has turned in total, in radians. Multiply by the wheel radius
+    to get meters driven.
+  - `driveVelocityRadPerSec` — how fast the wheel is spinning.
+  - `driveAppliedVolts` / `driveCurrentAmps` — the voltage we're giving the motor and the current it
+    draws. Useful for spotting problems (e.g. a jammed wheel draws lots of current).
+- **28–35: Steer motor + CANcoder readings**
+  - `steerConnected` / `steerEncoderConnected` — are the steer motor and the CANcoder on the bus?
+  - `steerAbsolutePosition` — the angle read directly from the CANcoder. "Absolute" means it's correct
+    even right after turning the robot on.
+  - `steerPosition` — the angle the motor controller is using for its control loop. Normally the same
+    as the absolute one; having both helps find encoder problems.
+  - `steerVelocityRadPerSec`, `steerAppliedVolts`, `steerCurrentAmps` — like the drive ones.
+  - `Rotation2d.kZero` is just "angle 0" as a starting value.
+- **37–40: Odometry samples (start)**
+  - On the real robot we read wheel positions **250 times per second**, but our main loop runs only
+    **50 times per second**. So between two loops about 5 samples pile up. These arrays hold them.
+  - The same index in every array is the same moment: `odometryTimestamps[2]` is the time when
+    `odometryDrivePositionsRad[2]` and `odometrySteerPositions[2]` were measured.
+  - `odometryTimestamps` is in seconds of the robot's FPGA clock.
+
+### Lines 41–59
+- **41–42:** The other two sample arrays: wheel positions (radians) and module angles. They start empty
+  (`new double[] {}`) so nothing crashes before the first reading.
+- **43:** End of `ModuleIOInputs`.
+- **45–46:** `updateInputs(inputs)` — called once per loop. The real/sim class fills `inputs` with fresh
+  readings.
+- **48–52:** `setDriveOpenLoop(volts)` / `setSteerOpenLoop(volts)` — "just apply this voltage", with no
+  feedback. Used for characterization (measuring how the robot responds to voltage) and testing.
+- **54–55:** `setDriveVelocity(velocityRadPerSec)` — "spin the wheel at this speed". The motor
+  controller uses PID + feedforward to hold that speed (closed loop).
+- **57–58:** `setSteerPosition(rotation)` — "point the module at this angle". Also closed loop.
+- **Why `default ... {}`?** Every method has an empty default body. That means a class can implement
+  `ModuleIO` without writing every method, and `new ModuleIO() {}` is a valid "do-nothing" module —
+  handy for testing or replaying logs.
+- **59:** End of the interface.
+
+---
+
+## ModuleIOSim.java
+`src/main/java/frc/robot/subsystems/drive/ModuleIOSim.java`
+
+The **simulator version** of one swerve module. It implements `ModuleIO`, so the rest of the code
+can't tell it apart from the real one. Instead of real motors it uses WPILib's `DCMotorSim`: a physics
+model that, given a voltage, calculates how the motor and the mechanism would speed up and move.
+
+**The big idea:** every 20 ms, `updateInputs` does 5 steps:
+1. pick a voltage for each motor (PID + feedforward, or a fixed voltage),
+2. clamp it to ±12 V,
+3. advance the physics by 20 ms,
+4. copy the results into `inputs`,
+5. add one odometry sample.
+
+### Lines 1–20
+- **1–5:** License and package (same drive package as `ModuleIO`).
+- **7:** `import static ...ModuleConstants.*` — lets us write `kDriveGearRatio` instead of
+  `Constants.ModuleConstants.kDriveGearRatio` every time.
+- **9–16:** Imports:
+  - `MathUtil` — for `clamp` (keep a number between a min and max).
+  - `PIDController` — WPILib's PID controller.
+  - `Rotation2d` — angles.
+  - `LinearSystemId` — builds the math model of a motor + gearbox + load.
+  - `TimedRobot` — only for `kDefaultPeriod` (0.02 s, the loop time).
+  - `Timer` — to read the current time for odometry samples.
+  - `DCMotorSim` — the motor physics simulator.
+  - `ModuleConfig` — the per-module record from `Constants`.
+- **18–20:** Javadoc. Note: here the PID runs **on the roboRIO**. On the real robot the PID runs
+  **inside the TalonFX** motor controller, which is faster.
+
+### Lines 21–40
+- **22:** `implements ModuleIO` — promises to provide the `ModuleIO` methods.
+- **23–24:** One `DCMotorSim` for the drive (X60) and one for the steer (X44).
+- **26–27:** Two PID controllers. Drive uses only P (`kSimDriveKp`); steer uses P and D
+  (`kSimSteerKp`, `kSimSteerKd`). All gains come from `Constants`.
+- **29–33:** State the class remembers between loops:
+  - `driveClosedLoop` / `steerClosedLoop` — are we using PID (true) or a fixed voltage (false)?
+  - `driveFeedforwardVolts` — the feedforward part of the drive voltage, computed when a new speed is requested.
+  - `driveAppliedVolts` / `steerAppliedVolts` — the voltage currently given to each motor.
+- **35–38:** Javadoc for the constructor. It takes a `ModuleConfig` even though the sim doesn't need
+  CAN IDs, so creating a sim module and a real module looks the same:
+  `new ModuleIOSim(kFrontLeft)` vs `new ModuleIOTalonFX(kFrontLeft)`.
+- **39–40:** The constructor starts and begins building the drive sim.
+
+### Lines 41–60
+- **41–44 (started on line 40):** Drive sim. `createDCMotorSystem(motor, inertia, gearRatio)` builds the physics model:
+  a Kraken X60, through a 5.36:1 gearbox, spinning a load with inertia 0.025 kg·m². The sim reports
+  the position/speed **of the wheel** (after the gearbox) — exactly what `ModuleIO` asks for.
+- **45–49:** Steer sim, the same way: Kraken X44, 18.75:1, inertia 0.004 kg·m². It reports the
+  **module angle**.
+- **51–52:** `enableContinuousInput(-π, π)` tells the steer PID that the angle wraps around. Without it,
+  going from 170° to −170° would spin the long way (340°) instead of the short way (20°).
+- **55–56:** Start of `updateInputs`, called every loop.
+- **57–60:** **Step 1 — drive voltage.** If closed loop: voltage = feedforward + PID correction. The PID
+  compares the target speed (set in `setDriveVelocity`) with the simulated wheel speed.
+
+### Lines 61–80
+- **61–64:** If the drive is **not** closed loop, reset the PID, so old error doesn't cause a jump when
+  we switch back to PID later. `driveAppliedVolts` keeps the fixed voltage from `setDriveOpenLoop`.
+- **65–69:** Same for steer: PID from the current simulated angle toward the target angle, or reset.
+- **71–77:** **Step 2 — clamp.** A real battery gives about 12 V, so no motor can get more than that.
+  `MathUtil.clamp(value, -12, 12)` cuts off anything outside. The 12 comes from the motor model
+  (`nominalVoltageVolts`) instead of being typed in.
+- **79–80:** **Step 3 — physics.** Give each sim its voltage…
+
+### Lines 81–100
+- **81–83:** …and move the simulation forward by one loop (`kDefaultPeriod` = 0.02 s). Now the sims hold
+  the new position, speed and current.
+- **85–90:** **Step 4 — copy readings (drive).** In sim the motor is always "connected". Position and
+  speed come straight from the sim. Current uses `Math.abs` because we care about how much current,
+  not its direction.
+- **92–98:** Same for steer. Both `steerAbsolutePosition` and `steerPosition` get the simulated angle
+  (in sim there's no difference between the CANcoder and the motor's angle).
+- **100:** **Step 5 — odometry sample** (comment).
+
+### Lines 101–120
+- **101–103:** On the real robot several samples arrive per loop. In sim we make **exactly one**: the
+  current time and the current wheel position and module angle, each in a 1-item array. That way
+  `Drive` can use the same code for both.
+- **104:** End of `updateInputs`.
+- **106–110:** `setDriveOpenLoop(volts)` — turn PID off and remember the fixed voltage.
+- **112–116:** `setSteerOpenLoop(volts)` — the same for steer.
+- **118–120:** Start of `setDriveVelocity` — turns drive PID on.
+
+### Lines 121–132
+- **121–123:** **Feedforward.** We can predict most of the voltage a speed needs:
+  `kS × sign(speed)` (to overcome friction, in the direction we're going) `+ kV × speed`.
+  The PID then only has to fix the small leftover error. This is why the robot reacts quickly.
+- **124:** Gives the target speed to the drive PID.
+- **127–131:** `setSteerPosition(rotation)` — turn steer PID on and set the target angle in radians.
+- **132:** End of the class.

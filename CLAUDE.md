@@ -24,7 +24,7 @@ This file is the **single source of truth** for this project: what we're buildin
 
 **Goal:** a swerve drive that runs identically in desktop simulation and on the real robot, built in phases so it is fully working in sim *before* we touch hardware.
 
-**Current state (2026-12-03):** started from a blank WPILib Command Robot template. Only `Main.java`, `Robot.java`, empty `RobotContainer.java`. Only vendordep: `WPILibNewCommands.json`. Desktop sim enabled in `build.gradle`. Git repo initialized 2026-12-03 (branch `main`), pushed to GitHub. Done so far: `Constants`, `ModuleIO`, `ModuleIOSim`.
+**Current state (2026-12-03):** started from a blank WPILib Command Robot template. Only `Main.java`, `Robot.java`, empty `RobotContainer.java`. Vendordeps: `WPILibNewCommands`, Phoenix 6 26.3.1, PathPlannerLib 2026.1.2 (AdvantageKit + REVLib also downloaded but not committed — see §9). Desktop sim enabled in `build.gradle`. Git repo initialized 2026-12-03 (branch `main`), pushed to GitHub. Done so far: `Constants`, `ModuleIO`, `ModuleIOSim`, `Module`.
 
 ---
 
@@ -156,7 +156,7 @@ Source: https://github.com/yotam62/Sweve-code-2026-offseason
 
 ### Phase 0 — Project setup
 - [x] `git init`, add a `.gitignore` (WPILib default: `build/`, `bin/`, `.gradle/`, `*.wpilog`, `simgui*.json` optional), first commit
-- [ ] Install vendordeps: **Phoenix 6 (2026)** and **PathPlanner (2026)** (VS Code → *WPILib: Manage Vendor Libraries*)
+- [x] Install vendordeps: **Phoenix 6 (26.3.1)** and **PathPlannerLib (2026.1.2)** (installed 2026-12-03)
 - [ ] Create packages `frc.robot.subsystems.drive` (✅ created with ModuleIO) and `frc.robot.commands`
 - [x] Create `Constants.java` skeleton (nested classes: `DriveConstants`, `ModuleConstants`, `OIConstants`, `AutoConstants`)
 - [ ] Verify `./gradlew build` passes and the sim GUI launches (build ✅ 2026-12-03; sim GUI not yet checked)
@@ -178,7 +178,7 @@ Source: https://github.com/yotam62/Sweve-code-2026-offseason
 - [x] `ModuleIO` interface + `ModuleIOInputs` (drive pos rad, drive vel rad/s, drive volts/amps, turn absolute + relative `Rotation2d`, turn vel, turn volts/amps, connected flags, odometry sample arrays)
 - [x] Methods: `updateInputs`, `setDriveOpenLoop(volts)`, `setSteerOpenLoop(volts)`, `setDriveVelocity(radPerSec)`, `setSteerPosition(Rotation2d)` — named **steer** (not turn) everywhere to match `Constants`
 - [x] `ModuleIOSim`: drive `DCMotorSim` (X60), steer `DCMotorSim` (X44), PID + FF, ±12 V clamp, `update(0.02)`, single odometry sample per loop
-- [ ] `Module`: holds IO + inputs, `periodic()`, `runSetpoint` (optimize + cosineScale), `runCharacterization(volts)`, `stop()`, `getAngle()`, `getPositionMeters()`, `getVelocityMetersPerSec()`, `getPosition()`, `getState()`, odometry positions array
+- [x] `Module`: holds IO + inputs, `periodic()`, `runSetpoint` (optimize + cosineScale), `runCharacterization(volts)`, `stop()`, `getAngle()`, `getPositionMeters()`, `getVelocityMetersPerSec()`, `getPosition()`, `getState()`, odometry positions array
 
 ### Phase 3 — Gyro IO
 - [ ] `GyroIO` interface + `GyroIOInputs` (connected, yaw `Rotation2d`, yaw velocity rad/s, odometry yaw samples)
@@ -273,6 +273,8 @@ Source: https://github.com/yotam62/Sweve-code-2026-offseason
 - **2026-12-03** — Created `subsystems/drive/ModuleIO.java` (interface + `ModuleIOInputs`: drive pos/vel in wheel rad, steer as `Rotation2d`, connected flags, volts/amps, odometry sample arrays; all methods `default` no-ops). Naming decision: **steer**, not turn, in all code. Build passes; `CODE_EXPLAINED.md` updated. **Next:** `ModuleIOSim.java`.
 - **2026-12-03** — Created `ModuleIOSim.java` (X60/X44 `DCMotorSim`s, roboRIO-side PID + kS/kV FF, ±nominal-volt clamp, `kDefaultPeriod` step, one odometry sample/loop). Changed `Constants.kSimDriveKvVoltSecPerRot = 0.91035` → derived `kSimDriveKvVoltSecPerRad` (old value would need ~16 V at top speed with 5.36:1; also avoids the rot-vs-rad mismatch). Build passes; `CODE_EXPLAINED.md` updated. **Next:** `Module.java`.
 - **2026-12-03** — `git init` (branch `main`), added `*.wpilog` to `.gitignore`, first commit with everything so far, pushed to GitHub. **Next:** vendordeps (Phoenix 6, PathPlanner), then `Module.java`.
+- **2026-12-03** — Created `subsystems/drive/Module.java` (plain class, not a subsystem; `periodic()` called by `Drive`). Converts wheel rad ↔ meters with `kWheelRadiusMeters`; `runSetpoint` = `optimize` + `cosineScale` and mutates the passed state (so `Drive` can log it as optimized); builds per-sample `SwerveModulePosition[]` for odometry; WPILib `Alert`s for disconnected drive/steer/CANcoder; characterization getters return raw wheel rad / rad/s. Build passes; `CODE_EXPLAINED.md` updated. **Next:** Phase 3 `GyroIO` (interface only — `GyroIOPigeon2` needs the Phoenix 6 vendordep), then `Drive.java`.
+- **2026-12-03** — Phoenix 6 26.3.1 + PathPlannerLib 2026.1.2 vendordeps installed; build passes. Committed and pushed `Module` + vendordeps.
 
 ---
 
@@ -285,3 +287,4 @@ Source: https://github.com/yotam62/Sweve-code-2026-offseason
 - [ ] CANivore name, all CAN IDs, Pigeon ID
 - [ ] Track width / wheelbase, robot mass, MOI, bumper dimensions
 - [ ] Driver controller type (Xbox assumed)
+- [ ] `AdvantageKit.json` and `REVLib.json` were downloaded into `vendordeps/` too. We don't use AdvantageKit (decision §7) or REV hardware. Remove them, or keep them on purpose? (not committed for now)

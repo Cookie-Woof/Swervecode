@@ -13,6 +13,7 @@ When a file changes, its section here is updated so the line numbers stay correc
 4. [Constants.java](#constantsjava) — 149 lines
 5. [ModuleIO.java](#moduleiojava) — 59 lines
 6. [ModuleIOSim.java](#moduleiosimjava) — 132 lines
+7. [Module.java](#modulejava) — 141 lines
 
 ---
 
@@ -338,3 +339,85 @@ model that, given a voltage, calculates how the motor and the mechanism would sp
 - **124:** Gives the target speed to the drive PID.
 - **127–131:** `setSteerPosition(rotation)` — turn steer PID on and set the target angle in radians.
 - **132:** End of the class.
+
+---
+
+## Module.java
+`src/main/java/frc/robot/subsystems/drive/Module.java`
+
+**One swerve module, without caring whether it's real or simulated.** It holds a `ModuleIO`
+(either `ModuleIOSim` or, later, `ModuleIOTalonFX`) and does the module-level math:
+- **Units:** the IO speaks *wheel radians*; kinematics speaks *meters*. `Module` multiplies by
+  `kWheelRadiusMeters` (arc length = angle × radius) so `Drive` only ever sees meters.
+- **Setpoints:** picks the shortest way to turn (`optimize`) and slows the wheel while it's still
+  turning (`cosineScale`).
+- It is **not** a subsystem. `Drive` calls `periodic()` on all four modules itself, so all four are
+  read at the same moment.
+
+### Lines 1–20
+- **1–5:** License and package.
+- **7:** Static import of only `kWheelRadiusMeters` — the one constant this file needs.
+- **9–14:** Imports:
+  - `Rotation2d` — angles.
+  - `SwerveModulePosition` — distance (m) + angle: what odometry uses.
+  - `SwerveModuleState` — speed (m/s) + angle: what kinematics uses.
+  - `Alert` / `AlertType` — WPILib warnings that show up in the dashboard (Elastic / Shuffleboard /
+    AdvantageScope) when something is wrong.
+  - `ModuleConfig` — per-module record from `Constants` (we use its `name`).
+- **16–20:** Javadoc summary.
+
+### Lines 21–40
+- **21:** A plain class (no `extends SubsystemBase`).
+- **22:** The IO this module talks to (real or sim — `Module` doesn't know which).
+- **23:** One `ModuleIOInputs` object, reused every loop. `updateInputs` fills it in.
+- **24:** The module's label, `"FL"` etc.
+- **26–28:** Three alerts: drive motor, steer motor, CANcoder disconnected.
+- **30:** This loop's odometry samples, already converted to meters. Starts empty.
+- **32–34:** Constructor: remember the IO and the name.
+- **35–40:** Create the alerts with a message that names the module, e.g.
+  *"Disconnected CANcoder on module FL."*, as errors (red).
+
+### Lines 41–60
+- **43–45:** `periodic()` — first thing: `io.updateInputs(inputs)` reads the motors (or steps the sim).
+- **47–54:** Convert each odometry sample. The IO gives arrays of timestamps, wheel radians and angles;
+  for each sample `i` we make a `SwerveModulePosition(radians × wheelRadius, angle)`. In sim there's
+  one sample; on the real robot (250 Hz odometry, 50 Hz loop) there are about five.
+- **56–58:** Turn each alert on if its device is **not** connected. In sim everything reports
+  connected, so they stay off.
+- **59:** End of `periodic()`.
+
+### Lines 61–80
+- **61–64:** Javadoc. Note: `runSetpoint` **changes the state you pass in**. After the call, the
+  same object holds the optimized setpoint, so `Drive` can log it as `SetpointsOptimized`.
+- **65–67:** `optimize(currentAngle)` — if the target is more than 90° away, it's faster to turn the
+  other way and spin the wheel backwards. Example: at 0°, target 170° at +2 m/s becomes −10° at
+  −2 m/s.
+- **68–69:** `cosineScale(currentAngle)` — multiplies speed by cos(angle error). If the module is still
+  45° off, it only drives at ~71% speed; at 90° off it doesn't drive at all. This stops the wheel from
+  pushing the robot sideways while turning.
+- **71:** Convert m/s → wheel rad/s (÷ radius) and send to the IO.
+- **72:** Send the target angle.
+- **75–79:** `runCharacterization(volts)` — used to measure kS/kV. Keeps the wheel pointing straight
+  (0°) and applies a fixed voltage with no PID, so we can see how fast that voltage makes it go.
+
+### Lines 81–100
+- **81–85:** `stop()` — 0 V on both motors (open loop, no PID). Used when the robot is disabled.
+- **87–90:** `getAngle()` — module angle from the inputs.
+- **92–95:** `getPositionMeters()` — wheel radians × radius = meters rolled.
+- **97–100:** `getVelocityMetersPerSec()` — wheel rad/s × radius = m/s.
+
+### Lines 101–120
+- **102–105:** `getPosition()` — meters + angle, packed for odometry.
+- **107–110:** `getState()` — m/s + angle, packed for kinematics (`toChassisSpeeds`) and for logging
+  `SwerveStates/Measured`.
+- **112–115:** `getOdometryPositions()` — the samples built in `periodic()`.
+- **117–120:** `getOdometryTimestamps()` — the matching times, straight from the inputs. `Drive` uses
+  sample `i` from all four modules together with timestamp `i`.
+
+### Lines 121–141
+- **122–125:** `getWheelRadiusCharacterizationPosition()` — raw wheel radians. The wheel-radius
+  routine needs **radians, not meters** (it's trying to find the radius, so it can't use it yet).
+- **127–130:** `getFFCharacterizationVelocity()` — raw wheel rad/s, for fitting kS/kV.
+- **132–135:** `getName()` — `"FL"` etc., for log topic names.
+- **137–140:** `getInputs()` — the whole inputs object, so `Drive` can publish volts/amps per module.
+- **141:** End of the class.

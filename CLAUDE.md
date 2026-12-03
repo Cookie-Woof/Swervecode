@@ -157,7 +157,7 @@ Source: https://github.com/yotam62/Sweve-code-2026-offseason
 ### Phase 0 — Project setup
 - [x] `git init`, add a `.gitignore` (WPILib default: `build/`, `bin/`, `.gradle/`, `*.wpilog`, `simgui*.json` optional), first commit
 - [x] Install vendordeps: **Phoenix 6 (26.3.1)** and **PathPlannerLib (2026.1.2)** (installed 2026-12-03)
-- [ ] Create packages `frc.robot.subsystems.drive` (✅ created with ModuleIO) and `frc.robot.commands`
+- [x] Create packages `frc.robot.subsystems.drive` (✅ created with ModuleIO) and `frc.robot.commands`
 - [x] Create `Constants.java` skeleton (nested classes: `DriveConstants`, `ModuleConstants`, `OIConstants`, `AutoConstants`)
 - [ ] Verify `./gradlew build` passes and the sim GUI launches (build ✅ 2026-12-03; sim GUI not yet checked)
 
@@ -194,11 +194,11 @@ Source: https://github.com/yotam62/Sweve-code-2026-offseason
 - [x] `getMaxLinearSpeedMetersPerSec`, `getMaxAngularSpeedRadPerSec`
 - [x] `addVisionMeasurement(...)` passthrough (for later)
 - [x] `Field2d` on SmartDashboard + NT struct publishers (see §4)
-- [ ] `Robot`: `DataLogManager.start()` + `DriverStation.startDataLog(DataLogManager.getLog())`
+- [x] `Robot`: `DataLogManager.start()` + `DriverStation.startDataLog(DataLogManager.getLog())`
 
 ### Phase 5 — Teleop driving
-- [ ] `DriveCommands.joystickDrive`: deadband on magnitude, square inputs, field-relative, alliance-safe flip (`getAlliance().isPresent() && == Red`)
-- [ ] `DriveCommands.joystickDriveAtAngle` (ProfiledPIDController heading lock)
+- [x] `DriveCommands.joystickDrive`: deadband on magnitude, square inputs, field-relative, alliance-safe flip (`getAlliance().isPresent() && == Red`)
+- [x] `DriveCommands.joystickDriveAtAngle` (ProfiledPIDController heading lock)
 - [ ] `RobotContainer`: `CommandXboxController(0)`, default command = joystickDrive (`-leftY`, `-leftX`, `-rightX`)
 - [ ] Bindings: X → `stopWithX`; B → reset heading to 0 (`ignoringDisable(true)`); A (hold) → drive at angle 0
 - [ ] Drive in sim with keyboard / joystick (sim GUI → map keyboard to joystick 0)
@@ -277,6 +277,8 @@ Source: https://github.com/yotam62/Sweve-code-2026-offseason
 - **2026-12-03** — Phoenix 6 26.3.1 + PathPlannerLib 2026.1.2 vendordeps installed; build passes. Committed and pushed `Module` + vendordeps.
 - **2026-12-03** — Created `GyroIO.java` (interface + `GyroIOInputs`: connected, `yawPosition`, `yawVelocityRadPerSec`, odometry yaw timestamps/positions; `updateInputs` default no-op so sim can use `new GyroIO() {}`). Build passes; `CODE_EXPLAINED.md` updated. **Next:** `Drive.java` (Phase 4; sim-only path first). `GyroIOPigeon2` waits for `PhoenixOdometryThread` (Phase 8).
 - **2026-12-03** — Created `Drive.java` (SubsystemBase): kinematics, pose estimator, static `odometryLock`, per-sample odometry with gyro fallback via `toTwist2d`, `runVelocity` (discretize → desaturate → `runSetpoint`), `stop`/`stopWithX`, getters, characterization helpers, `addVisionMeasurement`, Field2d + NT struct publishers (`SwerveStates/*`, `Odometry/Robot`, `SwerveChassisSpeeds/Measured`, `Gyro/Connected`, `SwerveModules/*` per-module volts/amps). PathPlanner and odometry thread left as TODOs (Phases 7/8). Build passes; `CODE_EXPLAINED.md` updated. **Next:** `Robot.java` DataLogManager (last Phase 4 item), then `DriveCommands` + `RobotContainer` wiring (Phase 5). Committed and pushed `GyroIO` + `Drive`.
+- **2026-12-03** — `Robot.java`: `DataLogManager.start()` + `DriverStation.startDataLog(...)` in the constructor, before `RobotContainer` is built (sim logs go to `logs/`, already covered by `*.wpilog` in `.gitignore`). **Phase 4 complete.** Build passes; `CODE_EXPLAINED.md` Robot section rewritten for new line numbers. **Next:** Phase 5 `commands/DriveCommands.java`, then wire `Drive` into `RobotContainer`.
+- **2026-12-03** — Created `commands/DriveCommands.java`: `joystickDrive` (magnitude deadband + square, capped at 1; omega deadband + signed square; field-relative via `ChassisSpeeds.fromFieldRelativeSpeeds`; red flip with `getAlliance().orElse(Blue)`) and `joystickDriveAtAngle` (`ProfiledPIDController`, continuous input, reset in `beforeStarting`). Heading-lock gains moved to `DriveConstants` (`kAngleKp` 5.0, `kAngleKd` 0.4, 8 rad/s, 20 rad/s²). Note: WPILib 2026.2.1 `ChassisSpeeds` has **no** instance `toRobotRelative`; use static `fromFieldRelativeSpeeds`. Characterization commands deferred to Phase 7/9. Build passes; `CODE_EXPLAINED.md` updated (DriveCommands + Constants line shift). **Next:** `RobotContainer` wiring (real vs sim, default command, X/B/A bindings) → first sim drive.
 
 ---
 

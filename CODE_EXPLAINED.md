@@ -8,14 +8,15 @@ When a file changes, its section here is updated so the line numbers stay correc
 
 **Files so far:**
 1. [Main.java](#mainjava) — 15 lines
-2. [Robot.java](#robotjava) — 72 lines
+2. [Robot.java](#robotjava) — 80 lines
 3. [RobotContainer.java](#robotcontainerjava) — 20 lines
-4. [Constants.java](#constantsjava) — 149 lines
+4. [Constants.java](#constantsjava) — 155 lines
 5. [ModuleIO.java](#moduleiojava) — 59 lines
 6. [ModuleIOSim.java](#moduleiosimjava) — 132 lines
 7. [Module.java](#modulejava) — 141 lines
 8. [GyroIO.java](#gyroiojava) — 33 lines
 9. [Drive.java](#drivejava) — 301 lines
+10. [DriveCommands.java](#drivecommandsjava) — 123 lines
 
 ---
 
@@ -38,34 +39,43 @@ When a file changes, its section here is updated so the line numbers stay correc
 `src/main/java/frc/robot/Robot.java`
 
 ### Lines 1–20
-- **1–9:** License, package, and imports: `TimedRobot` (calls our code every 20 ms), `Command`, and
-  `CommandScheduler` (the engine that runs commands).
-- **11:** `Robot extends TimedRobot` — our robot runs in a loop, 50 times per second.
-- **12:** `m_autonomousCommand` will hold whatever auto routine was chosen.
-- **14:** `m_robotContainer` holds all subsystems, controllers and button bindings.
-- **16–18:** The constructor runs once at startup and builds the `RobotContainer`, which in turn
-  builds everything else.
-- **20:** `@Override` marks the start of the next method (continues below).
+- **1–11:** License, package, and imports:
+  - `DataLogManager` — records data to a `.wpilog` file.
+  - `DriverStation` — here used to log joystick and mode data.
+  - `TimedRobot` — calls our code every 20 ms.
+  - `Command` and `CommandScheduler` — the engine that runs commands.
+- **13:** `Robot extends TimedRobot` — our robot runs in a loop, 50 times per second.
+- **14:** `m_autonomousCommand` will hold whatever auto routine was chosen.
+- **16:** `m_robotContainer` holds all subsystems, controllers and button bindings.
+- **18:** The constructor runs once at startup.
+- **19–20:** Comments for the next line.
 
 ### Lines 21–40
-- **21–23:** `robotPeriodic()` runs every 20 ms in **every** mode (disabled, auto, teleop, test).
+- **21:** `DataLogManager.start()` — from now on, **everything published to NetworkTables** (like
+  `Drive`'s `SwerveStates/*` and `Odometry/Robot`) is also saved to a `.wpilog` file. On the roboRIO
+  it goes to a USB stick if one is plugged in; in sim it goes to the project's `logs/` folder.
+  Open the file in AdvantageScope after a match or a sim run. (`*.wpilog` is in `.gitignore`.)
+- **23:** `DriverStation.startDataLog(...)` — also logs the joysticks and the robot mode
+  (enabled/disabled, auto/teleop) into the same file, so you can see what the driver did.
+- **25:** Builds the `RobotContainer`, which in turn builds everything else. It comes **after**
+  logging starts, so nothing is missed.
+- **28–31:** `robotPeriodic()` runs every 20 ms in **every** mode (disabled, auto, teleop, test).
   `CommandScheduler.getInstance().run()` is the heart of command-based code: it runs each subsystem's
   `periodic()`, checks button triggers, and runs active commands. Without this line nothing works.
-- **25–32:** `disabledInit/Periodic/Exit` — hooks for when the robot is disabled. Empty for now.
-- **34–40:** `autonomousInit()` runs once when auto starts. It asks the `RobotContainer` which auto
-  command to run and, if there is one, schedules it.
+- **33–40:** `disabledInit/Periodic/Exit` — hooks for when the robot is disabled. Empty for now.
 
 ### Lines 41–60
-- **41:** Closes `autonomousInit()`.
-- **43–47:** `autonomousPeriodic/Exit` — empty; the scheduler already runs the auto command.
-- **49–54:** `teleopInit()` runs once when the driver period starts. It cancels the auto command so it
-  doesn't keep driving the robot when the driver takes over.
-- **56–60:** `teleopPeriodic/Exit` — empty; driving is done by the drive subsystem's default command.
+- **42–49:** `autonomousInit()` runs once when auto starts. It asks the `RobotContainer` which auto
+  command to run and, if there is one, schedules it.
+- **51–55:** `autonomousPeriodic/Exit` — empty; the scheduler already runs the auto command.
+- **57–60:** `teleopInit()` runs once when the driver period starts…
 
-### Lines 61–72
-- **62–65:** `testInit()` cancels every running command so Test mode starts from a clean state.
-- **67–71:** `testPeriodic/Exit` — empty.
-- **72:** End of the class.
+### Lines 61–80
+- **61–62:** …it cancels the auto command so it doesn't keep driving the robot when the driver takes over.
+- **64–68:** `teleopPeriodic/Exit` — empty; driving is done by the drive subsystem's default command.
+- **70–73:** `testInit()` cancels every running command so Test mode starts from a clean state.
+- **75–79:** `testPeriodic/Exit` — empty.
+- **80:** End of the class.
 
 ---
 
@@ -172,16 +182,23 @@ Every number the robot uses lives in this file. Rules used here:
 - **130–131:** `kPigeonId` — CAN ID of the Pigeon 2.0 gyro (placeholder).
 - **132–133:** `kOdometryFrequencyHz = 250` — how many times per second we read wheel positions and
   the gyro to track the robot's position. 250 Hz is possible because the CANivore uses fast CAN FD.
-- **134:** End of `DriveConstants`.
-- **136–140:** Start of `OIConstants` (Operator Interface): `kDriverControllerPort = 0` is the USB
-  slot of the driver's controller in the Driver Station.
+- **135–139:** **Heading-lock gains**, used by `DriveCommands.joystickDriveAtAngle` to turn the
+  robot to a chosen angle:
+  - `kAngleKp = 5.0` — for every radian of heading error, ask for 5 rad/s of turning.
+  - `kAngleKd = 0.4` — damping, so it doesn't overshoot.
+  - `kAngleMaxVelocityRadPerSec = 8` / `kAngleMaxAccelRadPerSecSq = 20` — limits on how fast it
+    turns and speeds up while turning (a smooth "motion profile" instead of a jerk).
+  These are the 6328 template's values.
+- **140:** End of `DriveConstants`.
 
-### Lines 141–149
-- **141–142:** `kDeadband = 0.1` — joystick values smaller than 10% are treated as zero, so a stick
+### Lines 141–155
+- **142–144:** Start of `OIConstants` (Operator Interface).
+- **146:** `kDriverControllerPort = 0` — the USB slot of the driver's controller in the Driver Station.
+- **147–148:** `kDeadband = 0.1` — joystick values smaller than 10% are treated as zero, so a stick
   that doesn't center perfectly won't make the robot creep.
-- **145–148:** `AutoConstants` — empty for now. In the PathPlanner phase it will hold robot mass,
+- **151–154:** `AutoConstants` — empty for now. In the PathPlanner phase it will hold robot mass,
   moment of inertia, wheel friction (COF 1.2) and the path-following PID gains.
-- **149:** End of the `Constants` class.
+- **155:** End of the `Constants` class.
 
 ---
 
@@ -616,3 +633,86 @@ log. It also publishes everything AdvantageScope needs over NetworkTables.
   inputs.
 - **296–299:** Publish them.
 - **300–301:** End of `log()` and of the class.
+
+---
+
+## DriveCommands.java
+`src/main/java/frc/robot/commands/DriveCommands.java`
+
+**Commands that drive the robot from a controller.** It's a "factory" class: you never create a
+`DriveCommands`, you call its static methods, which **return** a `Command`. `RobotContainer` uses them
+for the default command and the button bindings.
+
+Both commands are **field-relative**: pushing the stick away from you moves the robot away from you,
+whichever way the robot is facing. The stick values are -1..1, and `RobotContainer` passes them in
+as *suppliers* (functions that read the stick fresh every loop).
+
+### Lines 1–20
+- **1–5:** License and package `frc.robot.commands`.
+- **7–8:** Static imports: all `DriveConstants` (the heading-lock gains) and `kDeadband`.
+- **10–20:** Imports:
+  - `MathUtil` — `applyDeadband`.
+  - `ProfiledPIDController` + `TrapezoidProfile` — a PID that moves its target smoothly, with limited
+    speed and acceleration, instead of jumping.
+  - `Rotation2d`, `Translation2d` — angle, and an (x, y) vector.
+  - `ChassisSpeeds` — robot speed.
+  - `DriverStation`, `Alliance` — which alliance we're on.
+  - `Command`, `Commands` — `Commands.run(...)` builds a command from a lambda.
+  - `Drive` — the subsystem the commands control.
+
+### Lines 21–40
+- **21–22:** `DoubleSupplier` (a function returning a number, e.g. `() -> controller.getLeftY()`) and
+  `Supplier<Rotation2d>` (a function returning an angle).
+- **24–26:** `final` class with a private constructor: only static methods, never instantiated.
+- **28–34:** Javadoc for `joystickDrive`: x is forward, y is left, omega is CCW (the WPILib
+  convention). `RobotContainer` flips the controller signs to match.
+- **35–39:** `joystickDrive(drive, x, y, omega)` — returns a command.
+- **40–41:** `Commands.run(lambda, drive)` — runs the lambda **every loop** until interrupted, and
+  `requires` `drive` (so two commands can't drive at once).
+
+### Lines 41–60
+- **42–43:** Turn x/y sticks into a direction + amount (helper at line 106).
+- **45–47:** Rotation stick: deadband (ignore < 10%), then square it. `copySign` keeps it negative when
+  turning the other way (`-0.5² = +0.25`, so we put the minus back). Squaring makes small stick
+  movements very gentle and full stick still full speed.
+- **49–53:** Scale -1..1 to real speeds: × max m/s for x/y, × max rad/s for rotation. These speeds
+  are relative to the **field**.
+- **54–55:** `fromFieldRelativeSpeeds(speeds, heading)` rotates them into the **robot's** frame
+  (`runVelocity` needs robot-relative). Example: robot facing 90° (left), stick forward → the robot
+  must drive to **its own right**. `getDriverHeading` handles the red-alliance flip.
+- **56–58:** End of the lambda; `drive` is the required subsystem; end of method.
+- **60–63:** Javadoc for `joystickDriveAtAngle`.
+
+### Lines 61–80
+- **64–68:** Same as `joystickDrive`, but instead of a rotation stick it takes the **angle to face**.
+- **69–75:** The heading controller, with gains and limits from `Constants`
+  (`kAngleKp`, `kAngleKd`, max 8 rad/s, max 20 rad/s²). It's created **once** per command, outside
+  the lambda, so it remembers its state between loops.
+- **76–77:** Continuous input: turning from 170° to −170° goes 20° the short way, not 340°.
+- **79–80:** `Commands.run(...)` again.
+
+### Lines 81–100
+- **81–83:** Translation from the left stick, same helper.
+- **85–87:** `omega` comes from the controller: current heading → target heading. The output is a
+  turn speed in rad/s.
+- **89–95:** Same as before: build field-relative speeds, convert to robot-relative, drive.
+- **96–97:** End of the lambda; requires `drive`.
+- **98–99:** `.beforeStarting(...)` runs once when the command starts: reset the controller to the
+  **current** heading. Without it, the profile would start from wherever it was the last time the
+  button was pressed and the robot would jerk.
+- **100:** End of method.
+
+### Lines 101–123
+- **102–106:** `getLinearVelocityFromJoysticks(x, y)` — the left stick as one vector.
+- **107:** Deadband on the **distance** of the stick from center (`hypot` = √(x²+y²)), not on x and y
+  separately. If we deadbanded x and y separately, pushing almost straight forward would snap to
+  exactly forward, and diagonals would feel wrong.
+- **108:** Cap at 1. A square-gate stick pushed into a corner can read about 1.41.
+- **109:** Square the amount (gentle near the center, full at the edge).
+- **110–111:** Keep the original direction (`atan2(y, x)`) and return a vector of the new length.
+- **114–118:** Javadoc for `getDriverHeading`.
+- **119–121:** On blue the field's +X points away from the driver, so use the heading as-is. On red the
+  driver stands at the **other** end, so "away from me" is −X: add 180° (`kPi`).
+  `getAlliance()` is empty until the Driver Station connects. `.orElse(Alliance.Blue)` then means
+  "assume blue", instead of crashing like `.get()` would (a bug in the yotam62 code).
+- **122–123:** End of method and class.

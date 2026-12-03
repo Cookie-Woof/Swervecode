@@ -4,6 +4,8 @@
 
 package frc.robot;
 
+import edu.wpi.first.wpilibj.DataLogManager;
+import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.TimedRobot;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
@@ -14,6 +16,12 @@ public class Robot extends TimedRobot {
   private final RobotContainer m_robotContainer;
 
   public Robot() {
+    // Record all NetworkTables data to a .wpilog file (open it later in AdvantageScope).
+    // roboRIO: USB stick if plugged in. Sim: the project's logs/ folder.
+    DataLogManager.start();
+    // Also record joystick inputs and robot mode (enabled, auto, teleop) in the same file.
+    DriverStation.startDataLog(DataLogManager.getLog());
+
     m_robotContainer = new RobotContainer();
   }
 

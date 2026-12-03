@@ -131,6 +131,12 @@ public final class Constants {
     public static final int kPigeonId = 13;
     /** High-frequency odometry rate (CAN FD on CANivore). */
     public static final double kOdometryFrequencyHz = 250.0;
+
+    // ---------------- Heading lock (DriveCommands.joystickDriveAtAngle) ----------------
+    public static final double kAngleKp = 5.0; // (rad/s) per rad of heading error
+    public static final double kAngleKd = 0.4; // (rad/s) per (rad/s) of error change
+    public static final double kAngleMaxVelocityRadPerSec = 8.0;
+    public static final double kAngleMaxAccelRadPerSecSq = 20.0;
   }
 
   /** Driver controller settings. */

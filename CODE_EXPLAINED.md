@@ -14,6 +14,8 @@ When a file changes, its section here is updated so the line numbers stay correc
 5. [ModuleIO.java](#moduleiojava) — 59 lines
 6. [ModuleIOSim.java](#moduleiosimjava) — 132 lines
 7. [Module.java](#modulejava) — 141 lines
+8. [GyroIO.java](#gyroiojava) — 33 lines
+9. [Drive.java](#drivejava) — 301 lines
 
 ---
 
@@ -421,3 +423,196 @@ model that, given a voltage, calculates how the motor and the mechanism would sp
 - **132–135:** `getName()` — `"FL"` etc., for log topic names.
 - **137–140:** `getInputs()` — the whole inputs object, so `Drive` can publish volts/amps per module.
 - **141:** End of the class.
+
+---
+
+## GyroIO.java
+`src/main/java/frc/robot/subsystems/drive/GyroIO.java`
+
+The **hardware layer for the gyro**, the same pattern as `ModuleIO`: an interface plus an inputs
+class. The real robot will use `GyroIOPigeon2` (Pigeon 2.0). The simulator uses an **empty**
+implementation, `new GyroIO() {}`. Its `connected` stays `false`, so `Drive` knows to work out
+the heading from how the wheels moved (`kinematics.toTwist2d`) instead.
+
+### Lines 1–20
+- **1–5:** License and package.
+- **7:** `Rotation2d` — the only import; heading is an angle.
+- **9–15:** Javadoc: who implements it, why sim uses an empty one, and the units (CCW positive,
+  rad/s).
+- **16:** `public interface GyroIO` — starts the interface.
+- **18–19:** `GyroIOInputs` — everything read from the gyro, filled once per loop.
+- **20:** `connected` — starts `false`. In sim it never changes, which triggers the wheel-based
+  heading fallback in `Drive`.
+
+### Lines 21–33
+- **21:** `yawPosition` — the robot's heading (which way it's facing on the field).
+- **22:** `yawVelocityRadPerSec` — how fast it's turning. Used later, e.g. to reject vision readings
+  while spinning fast.
+- **24–28:** Odometry samples, just like in `ModuleIO`. On the real robot the Pigeon reports yaw at
+  250 Hz, so several timestamps and yaws arrive per loop. Sample `i` matches sample `i` from the
+  modules, and `Drive` feeds them into the pose estimator together.
+- **29:** End of the inputs class.
+- **31–32:** `updateInputs` — `default` with an empty body. That's what lets sim write
+  `new GyroIO() {}` without filling in any methods.
+- **33:** End of the interface.
+
+---
+
+## Drive.java
+`src/main/java/frc/robot/subsystems/drive/Drive.java`
+
+**The drivetrain subsystem**: four `Module`s plus a gyro. It does two jobs:
+1. **Driving.** It takes "go this fast in this direction while turning" (`ChassisSpeeds`) and turns it
+   into a speed and angle for each wheel (`runVelocity`).
+2. **Odometry.** It works out where the robot is on the field from wheel movements and the gyro
+   (`SwerveDrivePoseEstimator`).
+
+Every loop `periodic()` does 4 steps: read the sensors, stop the motors if disabled, update the pose,
+log. It also publishes everything AdvantageScope needs over NetworkTables.
+
+### Lines 1–20
+- **1–5:** License and package.
+- **7:** Static import of all `DriveConstants` (`kModuleTranslations`, `kMaxLinearSpeedMetersPerSec`, …).
+- **9–20:** Math imports:
+  - `Matrix`, `N1`, `N3` — a 3×1 matrix type, used for vision standard deviations (x, y, angle).
+  - `SwerveDrivePoseEstimator` — WPILib's odometry that can also blend in vision.
+  - `Pose2d`, `Rotation2d`, `Twist2d` — position + heading, angle, and a small movement (dx, dy, dθ).
+  - `ChassisSpeeds` — robot speed (vx, vy, omega).
+  - `SwerveDriveKinematics` — converts between robot speed and wheel states.
+  - `SwerveModulePosition` / `SwerveModuleState` — per-wheel distance/speed + angle.
+  - `BooleanPublisher`, `DoubleArrayPublisher` (line 21) — NetworkTables publishers.
+
+### Lines 21–40
+- **21–24:** More NetworkTables classes: `NetworkTableInstance` (the connection) and
+  `StructArrayPublisher` / `StructPublisher`. These send whole objects like `Pose2d` in a format
+  AdvantageScope understands directly.
+- **25–26:** `Alert` for a disconnected gyro.
+- **27–29:** `DriverStation` (is the robot disabled?), `RobotBase` (real or sim?), `TimedRobot`
+  (loop period 0.02 s).
+- **30–31:** `Field2d` (a field picture with the robot on it) and `SmartDashboard` to show it.
+- **32:** `SubsystemBase` — makes `Drive` a command-based subsystem, so commands can require it and
+  `periodic()` runs automatically every loop.
+- **33:** `ModuleConstants` — for the module configs list.
+- **34–35:** Java's `Lock` / `ReentrantLock` — lets two threads take turns safely.
+- **37–41:** Javadoc.
+
+### Lines 41–60
+- **42:** `Drive extends SubsystemBase`.
+- **43–47:** `odometryLock` — `static` so the odometry thread (Phase 8) can use the same lock.
+  While the thread writes new samples it holds the lock, and while `Drive` reads them it holds the lock,
+  so we never read a half-written sample.
+- **49–50:** The gyro IO and its inputs object.
+- **51:** The four modules, FL, FR, BL, BR.
+- **52–53:** Alert shown if the gyro is disconnected on the real robot.
+- **55:** `kinematics` — built from the four module positions on the robot. It knows, for example, that
+  turning CCW means the front-left wheel moves toward the back-left.
+- **56:** `rawGyroRotation` — our heading: from the gyro when connected, otherwise added up from wheels.
+- **57–60:** `lastModulePositions` — the wheel positions from the previous sample, used to compute
+  how far each wheel moved since then…
+
+### Lines 61–80
+- **61–62:** …starting at zero.
+- **63–64:** `poseEstimator` — starts at `(0, 0)`, facing 0°. Every sample we give it the heading and
+  the wheel positions, and it updates the pose.
+- **66–68:** Logging setup: a `Field2d` and the default NetworkTables instance.
+- **69–75:** Three publishers of `SwerveModuleState[]`:
+  - `SwerveStates/Measured` — what the wheels are actually doing.
+  - `SwerveStates/Setpoints` — what we asked for, before `optimize`.
+  - `SwerveStates/SetpointsOptimized` — what we really sent to the modules.
+  In AdvantageScope's swerve view you overlay *Measured* on *SetpointsOptimized* to see tracking.
+- **76–77:** `Odometry/Robot` — the robot `Pose2d`.
+- **78–80:** `SwerveChassisSpeeds/Measured`, and the start of `Gyro/Connected`.
+
+### Lines 81–100
+- **81:** `Gyro/Connected` (true/false).
+- **82–89:** Four number arrays, one value per module (FL, FR, BL, BR): drive current, steer current,
+  drive volts, steer volts. Useful for spotting a stalled or disconnected motor.
+- **91–97:** Constructor. It takes the gyro IO and four module IOs, so `RobotContainer` decides
+  real vs sim and `Drive` never knows which it got.
+- **98:** Remember the gyro IO.
+- **99–100:** Put the IOs in an array and loop over them…
+
+### Lines 101–120
+- **101:** …wrapping each in a `Module` with its config (`kAllModules[i]`, same FL/FR/BL/BR order).
+- **103:** Show the field on SmartDashboard / Glass / AdvantageScope as `"Field"`.
+- **104–105:** TODOs for later phases: PathPlanner setup (Phase 7) and starting the odometry thread (Phase 8).
+- **108–109:** `periodic()` — runs every 20 ms automatically (because `Drive` is a subsystem).
+- **110–116:** **Step 1 — read sensors** inside the lock: gyro first, then each module's `periodic()`
+  (which calls its IO's `updateInputs`).
+- **118–120:** **Step 2 — disabled.** If the robot is disabled, stop every module…
+
+### Lines 121–140
+- **121–124:** …and publish empty setpoint arrays, so AdvantageScope doesn't show old setpoints.
+- **127–134:** **Step 3 — odometry.** How many samples this loop? Take the smallest count from all
+  modules (and the gyro if it's connected), so we never read past the end of an array.
+  In sim this is 1. On the real robot it's about 5 (250 Hz ÷ 50 Hz).
+- **135:** Timestamps come from module 0. All signals are sampled together, so they match.
+- **137–140:** For each sample `i`, build two arrays for the four modules…
+
+### Lines 141–160
+- **141:** `modulePositions[m]` — where wheel `m` was at sample `i`.
+- **142–146:** `moduleDeltas[m]` — how far it moved since the last sample (distance now − distance
+  before, with the current angle). Then remember this sample as "last".
+- **149–150:** **Gyro connected:** the heading is simply the gyro reading for this sample.
+- **151–155:** **No gyro (sim, or it unplugged):** `toTwist2d(deltas)` works out how the robot moved
+  from the four wheel movements, including how much it **turned** (`dtheta`). We add that to the
+  heading. This is why the sim can use an empty `GyroIO`.
+- **157:** Give the pose estimator the time, heading and wheel positions for this sample.
+- **160:** **Step 4** (comment).
+
+### Lines 161–180
+- **161:** Gyro alert, only on the real robot (in sim it's never connected, which is fine).
+- **162:** Publish everything (`log()`, at the bottom).
+- **165–170:** `runVelocity(speeds)` — speeds are **robot-relative** (forward = the robot's front).
+  Field-relative conversion happens in the joystick command, before calling this.
+- **171–172:** `discretize` — over one 20 ms loop, driving and turning at the same time traces a curve,
+  not a straight line. This corrects for that so the robot doesn't drift sideways while spinning.
+- **173:** Kinematics: robot speed → a speed + angle for each of the 4 wheels.
+- **174–175:** `desaturateWheelSpeeds` — if any wheel would need more than max speed, scale **all**
+  of them down by the same factor. That keeps the direction of motion correct.
+- **177:** Log the setpoints before optimizing.
+- **178–180:** Send each state to its module. `runSetpoint` optimizes the state **in place**.
+
+### Lines 181–200
+- **181:** …so publishing the same array now logs the **optimized** setpoints.
+- **184–189:** `runCharacterization(volts)` — all modules straight, fixed voltage (for measuring kS/kV).
+- **191–194:** `stop()` — drive at zero speed. Modules keep their angle (kinematics remembers the
+  last angle when speed is 0).
+- **196–200:** `stopWithX()` — each module's heading becomes the direction from the robot center to
+  that wheel…
+
+### Lines 201–220
+- **201–203:** …`resetHeadings` stores those angles in the kinematics, then `stop()` sends zero speed
+  at those angles. The wheels form an **X**, so the robot is hard to push.
+- **206–213:** `getModuleStates()` — measured speed + angle of each module, FL, FR, BL, BR.
+- **215–220:** `getModulePositions()` — measured distance + angle of each module…
+
+### Lines 221–240
+- **221–222:** …returned as an array.
+- **224–227:** `getChassisSpeeds()` — kinematics backwards: the four measured wheel states → robot
+  speed. PathPlanner needs this.
+- **229–236:** `getWheelRadiusCharacterizationPositions()` — each wheel's position in radians.
+- **238–240:** `getFFCharacterizationVelocity()` — start of the average wheel speed…
+
+### Lines 241–260
+- **241–245:** …sum of all four ÷ 4, in rad/s.
+- **247–250:** `getPose()` — the estimated position on the field.
+- **252–255:** `getRotation()` — the heading from that pose. Field-relative driving uses it.
+- **257–260:** `setPose(pose)` — "the robot is **here**." Used at the start of auto and to reset the
+  heading. It uses `rawGyroRotation` and the current wheel positions, so later updates continue
+  smoothly from the new pose.
+
+### Lines 261–280
+- **262–266:** `addVisionMeasurement(...)` — just passes a camera pose to the estimator, which blends it
+  in based on the standard deviations (how much we trust the camera). Not used until vision is added.
+- **268–274:** Max linear and angular speed (from `Constants`). Commands use them to scale joystick
+  input.
+- **276–277:** `log()` — publishes everything.
+- **278–280:** Get the pose once, put it on the `Field2d` and publish it as `Odometry/Robot`.
+
+### Lines 281–301
+- **281–283:** Publish measured module states, measured chassis speeds and gyro connected.
+- **285–295:** Fill four arrays (one value per module) with currents and volts from each module's
+  inputs.
+- **296–299:** Publish them.
+- **300–301:** End of `log()` and of the class.

@@ -24,7 +24,7 @@ This file is the **single source of truth** for this project: what we're buildin
 
 **Goal:** a swerve drive that runs identically in desktop simulation and on the real robot, built in phases so it is fully working in sim *before* we touch hardware.
 
-**Current state (2026-12-03):** started from a blank WPILib Command Robot template. Only `Main.java`, `Robot.java`, empty `RobotContainer.java`. Vendordeps: `WPILibNewCommands`, Phoenix 6 26.3.1, PathPlannerLib 2026.1.2 (AdvantageKit + REVLib also downloaded but not committed — see §9). Desktop sim enabled in `build.gradle`. Git repo initialized 2026-12-03 (branch `main`), pushed to GitHub. Done so far: `Constants`, `ModuleIO`, `ModuleIOSim`, `Module`.
+**Current state (2026-12-03):** started from a blank WPILib Command Robot template. Only `Main.java`, `Robot.java`, empty `RobotContainer.java`. Vendordeps: `WPILibNewCommands`, Phoenix 6 26.3.1, PathPlannerLib 2026.1.2 (AdvantageKit + REVLib also downloaded but not committed — see §9). Desktop sim enabled in `build.gradle`. Git repo initialized 2026-12-03 (branch `main`), pushed to GitHub. Done so far: `Constants`, `ModuleIO`, `ModuleIOSim`, `Module`, `GyroIO`, `Drive` (not yet constructed in `RobotContainer`).
 
 ---
 
@@ -181,19 +181,19 @@ Source: https://github.com/yotam62/Sweve-code-2026-offseason
 - [x] `Module`: holds IO + inputs, `periodic()`, `runSetpoint` (optimize + cosineScale), `runCharacterization(volts)`, `stop()`, `getAngle()`, `getPositionMeters()`, `getVelocityMetersPerSec()`, `getPosition()`, `getState()`, odometry positions array
 
 ### Phase 3 — Gyro IO
-- [ ] `GyroIO` interface + `GyroIOInputs` (connected, yaw `Rotation2d`, yaw velocity rad/s, odometry yaw samples)
+- [x] `GyroIO` interface + `GyroIOInputs` (connected, yaw `Rotation2d`, yaw velocity rad/s, odometry yaw samples)
 - [ ] `GyroIOPigeon2`: Pigeon 2.0 on CANivore, `setYaw(0)`, yaw at 250 Hz, yaw velocity at 50 Hz, registered with odometry thread
-- [ ] Sim: empty `GyroIO` → `Drive` integrates heading from module twists
+- [x] Sim: empty `GyroIO` → `Drive` integrates heading from module twists
 
 ### Phase 4 — Drive subsystem
-- [ ] `SwerveDriveKinematics` from module translations
-- [ ] `SwerveDrivePoseEstimator` + `odometryLock`
-- [ ] `periodic()`: update gyro + modules under lock, stop modules when disabled, per-sample pose updates, gyro fallback
-- [ ] `runVelocity` (discretize → states → desaturate → runSetpoint), `stop()`, `stopWithX()`
-- [ ] `getPose`, `setPose`, `getRotation`, `getChassisSpeeds` (measured), `getModuleStates`, `getModulePositions`
-- [ ] `getMaxLinearSpeedMetersPerSec`, `getMaxAngularSpeedRadPerSec`
-- [ ] `addVisionMeasurement(...)` passthrough (for later)
-- [ ] `Field2d` on SmartDashboard + NT struct publishers (see §4)
+- [x] `SwerveDriveKinematics` from module translations
+- [x] `SwerveDrivePoseEstimator` + `odometryLock`
+- [x] `periodic()`: update gyro + modules under lock, stop modules when disabled, per-sample pose updates, gyro fallback
+- [x] `runVelocity` (discretize → states → desaturate → runSetpoint), `stop()`, `stopWithX()`
+- [x] `getPose`, `setPose`, `getRotation`, `getChassisSpeeds` (measured), `getModuleStates`, `getModulePositions`
+- [x] `getMaxLinearSpeedMetersPerSec`, `getMaxAngularSpeedRadPerSec`
+- [x] `addVisionMeasurement(...)` passthrough (for later)
+- [x] `Field2d` on SmartDashboard + NT struct publishers (see §4)
 - [ ] `Robot`: `DataLogManager.start()` + `DriverStation.startDataLog(DataLogManager.getLog())`
 
 ### Phase 5 — Teleop driving
@@ -275,6 +275,8 @@ Source: https://github.com/yotam62/Sweve-code-2026-offseason
 - **2026-12-03** — `git init` (branch `main`), added `*.wpilog` to `.gitignore`, first commit with everything so far, pushed to GitHub. **Next:** vendordeps (Phoenix 6, PathPlanner), then `Module.java`.
 - **2026-12-03** — Created `subsystems/drive/Module.java` (plain class, not a subsystem; `periodic()` called by `Drive`). Converts wheel rad ↔ meters with `kWheelRadiusMeters`; `runSetpoint` = `optimize` + `cosineScale` and mutates the passed state (so `Drive` can log it as optimized); builds per-sample `SwerveModulePosition[]` for odometry; WPILib `Alert`s for disconnected drive/steer/CANcoder; characterization getters return raw wheel rad / rad/s. Build passes; `CODE_EXPLAINED.md` updated. **Next:** Phase 3 `GyroIO` (interface only — `GyroIOPigeon2` needs the Phoenix 6 vendordep), then `Drive.java`.
 - **2026-12-03** — Phoenix 6 26.3.1 + PathPlannerLib 2026.1.2 vendordeps installed; build passes. Committed and pushed `Module` + vendordeps.
+- **2026-12-03** — Created `GyroIO.java` (interface + `GyroIOInputs`: connected, `yawPosition`, `yawVelocityRadPerSec`, odometry yaw timestamps/positions; `updateInputs` default no-op so sim can use `new GyroIO() {}`). Build passes; `CODE_EXPLAINED.md` updated. **Next:** `Drive.java` (Phase 4; sim-only path first). `GyroIOPigeon2` waits for `PhoenixOdometryThread` (Phase 8).
+- **2026-12-03** — Created `Drive.java` (SubsystemBase): kinematics, pose estimator, static `odometryLock`, per-sample odometry with gyro fallback via `toTwist2d`, `runVelocity` (discretize → desaturate → `runSetpoint`), `stop`/`stopWithX`, getters, characterization helpers, `addVisionMeasurement`, Field2d + NT struct publishers (`SwerveStates/*`, `Odometry/Robot`, `SwerveChassisSpeeds/Measured`, `Gyro/Connected`, `SwerveModules/*` per-module volts/amps). PathPlanner and odometry thread left as TODOs (Phases 7/8). Build passes; `CODE_EXPLAINED.md` updated. **Next:** `Robot.java` DataLogManager (last Phase 4 item), then `DriveCommands` + `RobotContainer` wiring (Phase 5). Committed and pushed `GyroIO` + `Drive`.
 
 ---
 
